@@ -1,0 +1,15 @@
+{
+  "upstream": "sunnypilot/sunnypilot",
+  "upstream_staging_sha": "3743eb94cf47688639cbcdb1269e1689afb643ef",
+  "upstream_source_sha": "50f98e749fec62568ad7a0941904b408127d85c5",
+  "ev6_patch_hash": "e9225d9df5a2c48682b657dbd6480b4ecbd858464ce4d1b8ae56add9c245204d",
+  "steering_limits": {
+    "max": 384,
+    "up": 3,
+    "down": 7
+  },
+  "sunnylink_lat_accel_step": 0.001,
+  "mici_torque_card": true,
+  "panda_h7_sha256": "4bad7c07836228bbd6829a8fff2be8554f9f98264533dcc3f7e0b61f383f8fe0",
+  "generated_at_utc": "2026-12-04T08:37:42.593505+00:00"
+}
