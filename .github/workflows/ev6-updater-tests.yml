@@ -1,0 +1,39 @@
+name: EV6 updater validation
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'ev6/patch_updater.py'
+      - 'ev6/test_updater.py'
+      - '.github/workflows/ev6-staging.yml'
+      - '.github/workflows/ev6-updater-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test updater subprocess handling
+        run: python3 -m unittest discover -s ev6 -p 'test_updater.py' -v
+      - name: Verify patch against exact current upstream staging
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHA="$(git ls-remote https://github.com/sunnypilot/sunnypilot.git refs/heads/staging | awk '{print $1}')"
+          [[ "$SHA" =~ ^[a-f0-9]{40}$ ]]
+          ROOT="$RUNNER_TEMP/updater-validation"
+          for path in openpilot/system/updated/updated.py openpilot/selfdrive/ui/mici/layouts/settings/software.py; do
+            mkdir -p "$ROOT/$(dirname "$path")"
+            curl --fail --silent --show-error --location --retry 2 --max-time 60 "https://raw.githubusercontent.com/sunnypilot/sunnypilot/$SHA/$path" -o "$ROOT/$path"
+          done
+          python3 ev6/patch_updater.py stock --root "$ROOT"
+          python3 ev6/patch_updater.py apply --root "$ROOT"
+          python3 ev6/patch_updater.py verify --root "$ROOT"
+          echo "Verified patch against $SHA; no release was published."
