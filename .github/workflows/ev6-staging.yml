@@ -102,6 +102,7 @@ jobs:
           python3 ev6/patch.py stock --root "$RUNNER_TEMP/prebuilt"
           python3 ev6/patch_sunnylink.py stock --root "$RUNNER_TEMP/prebuilt"
           python3 ev6/patch_torque_card.py stock --root "$RUNNER_TEMP/prebuilt"
+          python3 ev6/patch_updater.py stock --root "$RUNNER_TEMP/prebuilt"
 
       - name: Install ARM firmware build tools
         if: steps.detect.outputs.changed == 'true'
@@ -171,6 +172,8 @@ jobs:
           # comma 4 (mici) settings: adds a "torque" card for on-device tuning.
           python3 ev6/patch_torque_card.py apply --root "$OUT"
           python3 ev6/patch_torque_card.py verify --root "$OUT"
+          python3 ev6/patch_updater.py apply --root "$OUT"
+          python3 ev6/patch_updater.py verify --root "$OUT"
           python3 ev6/patch.py verify --root "$SRC"
           cmp "$SRC/opendbc_repo/opendbc/car/hyundai/values.py" "$OUT/opendbc_repo/opendbc/car/hyundai/values.py"
           cmp "$SRC/opendbc_repo/opendbc/safety/modes/hyundai_canfd.h" "$OUT/opendbc_repo/opendbc/safety/modes/hyundai_canfd.h"
@@ -201,6 +204,8 @@ jobs:
               'openpilot/sunnypilot/sunnylink/settings_ui_src/pages/steering.yaml',
               'openpilot/sunnypilot/sunnylink/settings_ui.json',
               'openpilot/selfdrive/ui/sunnypilot/mici/layouts/settings.py',
+              'openpilot/system/updated/updated.py',
+              'openpilot/selfdrive/ui/mici/layouts/settings/software.py',
           }
           expected_added = {
               'openpilot/selfdrive/ui/sunnypilot/mici/layouts/torque_tuning.py',
@@ -218,6 +223,7 @@ jobs:
               'steering_limits': {'max': 384, 'up': 3, 'down': 7},
               'sunnylink_lat_accel_step': 0.001,
               'mici_torque_card': True,
+              'updater_reliability_patch': 1,
               'panda_h7_sha256': hashlib.sha256(firmware.read_bytes()).hexdigest(),
               'generated_at_utc': datetime.now(timezone.utc).isoformat(),
           }
