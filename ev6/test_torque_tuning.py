@@ -9,6 +9,7 @@ import importlib.util
 import sys
 import types
 import unittest
+from collections import namedtuple
 from pathlib import Path
 from unittest import mock
 
@@ -188,19 +189,36 @@ def ev6_cp(steer_control_type="torque"):
                                  lateralTuning=types.SimpleNamespace(which=lambda: "torque", torque=torque))
 
 
+class UIRenderer:
+    Font = str
+    Color = namedtuple("Color", "r g b a")
+    Vector2 = namedtuple("Vector2", "x y")
+    Rectangle = namedtuple("Rectangle", "x y width height")
+
+    @staticmethod
+    def get_time():
+        return STATE["time"]
+
+    @staticmethod
+    def draw_text_ex(font, text, position, font_size, spacing, color):
+        pass
+
+    @staticmethod
+    def draw_rectangle_rounded(rect, roundness, segments, color):
+        pass
+
+
 def load_card():
-    rl = types.ModuleType("pyray")
-    rl.__getattr__ = lambda name: (lambda *args, **kwargs: types.SimpleNamespace(x=0, y=0, width=0, height=0))
-    rl.get_time = lambda: STATE["time"]
     leaves = {
-        "pyray": rl,
         "opendbc.car.structs": {"car": types.SimpleNamespace(CarParams=types.SimpleNamespace(SteerControlType=SteerControlType))},
         "openpilot.selfdrive.ui.mici.layouts.settings.settings": {"SettingsBigButton": type("SettingsBigButton", (BigButton,), {})},
-        "openpilot.selfdrive.ui.mici.widgets.button": {"BigButton": BigButton, "BigToggle": BigToggle,
-                                                       "BigMultiToggle": BigMultiToggle, "LABEL_COLOR": None},
+        "openpilot.selfdrive.ui.mici.widgets.button": {
+            "BigButton": BigButton, "BigToggle": BigToggle, "BigMultiToggle": BigMultiToggle,
+            "LABEL_COLOR": UIRenderer.Color(255, 255, 255, 229),
+        },
         "openpilot.selfdrive.ui.mici.widgets.dialog": {"BigDialogBase": BigDialogBase},
         "openpilot.selfdrive.ui.ui_state": {"ui_state": ui_state},
-        "openpilot.system.ui.lib.application": {"gui_app": gui_app, "FONT_SCALE": 1.16,
+        "openpilot.system.ui.lib.application": {"gui_app": gui_app, "rl": UIRenderer, "FONT_SCALE": 1.16,
                                                 "FontWeight": types.SimpleNamespace(BOLD="bold", MEDIUM="medium")},
         "openpilot.system.ui.lib.text_measure": {"measure_text_cached": lambda *args: types.SimpleNamespace(x=0, y=0)},
         "openpilot.system.ui.widgets": {"Widget": Widget},
@@ -211,8 +229,8 @@ def load_card():
         # parent packages too, so nothing real is imported from the checkout
         for i in range(1, name.count(".") + 1):
             modules.setdefault(name.rsplit(".", i)[0], types.ModuleType(name.rsplit(".", i)[0]))
-        modules[name] = contents if isinstance(contents, types.ModuleType) else types.ModuleType(name)
-        modules[name].__dict__.update({} if isinstance(contents, types.ModuleType) else contents)
+        modules[name] = types.ModuleType(name)
+        modules[name].__dict__.update(contents)
 
     spec = importlib.util.spec_from_file_location("ev6_torque_tuning", CARD)
     card = importlib.util.module_from_spec(spec)
@@ -262,6 +280,21 @@ class TorqueTuningCardTests(unittest.TestCase):
                                                "lateral jerk controller", "tune version"])
         self.assertTrue(self.params.values["EnforceTorqueControl"])
         self.assertTrue(self.params.values["CustomTorqueParams"])
+
+    def test_pickers_render_saved_values_with_ui_binding(self):
+        panel = self.open_panel(EnforceTorqueControl=True, CustomTorqueParams=True,
+                                TorqueParamsOverrideLatAccelFactor=2.731, TorqueParamsOverrideFriction=0.012)
+        before = self.params.values.copy()
+        for button, value, step, stock in (
+            (panel._lat_accel, "2.731", "step 0.01", "car 3.200"),
+            (panel._friction, "0.012", "step 0.001", "car 0.005"),
+        ):
+            with self.subTest(button=button.text), mock.patch.object(UIRenderer, "draw_text_ex", autospec=True) as draw:
+                button.tap()
+                gui_app.pushed[-1].render(UIRenderer.Rectangle(0, 0, 536, 240))
+                self.assertCountEqual([call.args[1] for call in draw.call_args_list],
+                                      [button.text, value, "-", "+", step, stock])
+                self.assertEqual(self.params.values, before)
 
     def test_lat_accel_factor_steps_and_clamps(self):
         panel = self.open_panel(EnforceTorqueControl=True, CustomTorqueParams=True, TorqueParamsOverrideLatAccelFactor=3.2)

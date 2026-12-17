@@ -6,7 +6,6 @@ Mirrors the Torque Settings section of sunnylink's Steering page. Values move in
 Installed into the staging prebuilt by ev6/patch_torque_card.py.
 """
 import math
-import pyray as rl
 from collections.abc import Callable
 
 from opendbc.car.structs import car
@@ -14,7 +13,8 @@ from openpilot.selfdrive.ui.mici.layouts.settings.settings import SettingsBigBut
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton, BigToggle, BigMultiToggle, LABEL_COLOR
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigDialogBase
 from openpilot.selfdrive.ui.ui_state import ui_state
-from openpilot.system.ui.lib.application import gui_app, FontWeight, FONT_SCALE
+# Use the UI's Raylib binding. Its fonts and colors cannot cross between pyray and raylib_nb.
+from openpilot.system.ui.lib.application import gui_app, FontWeight, FONT_SCALE, rl
 from openpilot.system.ui.lib.text_measure import measure_text_cached
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller import NavScroller
