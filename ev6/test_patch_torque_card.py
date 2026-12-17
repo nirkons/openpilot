@@ -88,6 +88,14 @@ class TorqueCardPatchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "opendbc.car.structs no longer exists"):
             p.process(self.root, "stock")
 
+    def test_missing_ui_renderer_fails_before_install(self):
+        module = "openpilot.system.ui.lib.application"
+        self._write_module(module, self.stubs[module] - {"rl"})
+        with self.assertRaisesRegex(ValueError, r"application no longer provides .*'rl'"):
+            p.process(self.root, "apply")
+        self.assertFalse((self.root / p.CARD_FILE).exists())
+        self.assertEqual(self._settings(), SETTINGS_SAMPLE)
+
     def test_removed_param_fails(self):
         params = (self.root / p.PARAMS_FILE).read_text(encoding="utf-8")
         self._write(p.PARAMS_FILE, params.replace('"LateralJerkTorqueController"', '"SomethingElse"'))
