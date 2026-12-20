@@ -27,31 +27,46 @@ three-decimal display and button control.
 
 ## On-device torque tuning card (comma 4)
 
-sunnypilot's comma 4 (mici) settings screen has no steering settings, so the
-publisher adds a **torque** card right after **models**. It mirrors the Torque
-Settings section of Sunnylink's Steering page:
+Open **Settings → torque** on the comma 4. The first two switches are
+**NNLC** and **blendful**. They share the same saved settings as sunnypilot
+and Sunnylink. Long-press an enabled card for its description.
 
 | Card | Param | Editable |
 |---|---|---|
-| enforce torque control | `EnforceTorqueControl` | offroad; disabled while NNLC is on |
+| NNLC | `NeuralNetworkLateralControl` | offroad with torque steering, enforcement and lateral jerk both off |
+| blendful | `Blendful` | offroad with a compatible custom model |
+| enforce torque control | `EnforceTorqueControl` | offroad with torque steering and NNLC off |
+| lateral jerk controller | `LateralJerkTorqueController` | offroad with torque steering and NNLC off |
 | custom tuning | `CustomTorqueParams` | offroad |
 | real-time tuning | `TorqueParamsOverrideEnabled` | offroad |
 | lat accel factor (0.1 – 5.0) | `TorqueParamsOverrideLatAccelFactor` | offroad, or onroad with real-time tuning |
 | friction (0.0 – 1.0) | `TorqueParamsOverrideFriction` | offroad, or onroad with real-time tuning |
 | self-tune / relaxed self-tune | `LiveTorqueParamsToggle` / `LiveTorqueParamsRelaxedToggle` | offroad |
-| lateral jerk controller | `LateralJerkTorqueController` | offroad; disabled while NNLC is on |
 | tune version (default / v1.0 / v0.0) | `TorqueControlTune` | offroad |
+| learn delay | `LagdToggle` | offroad |
+| software delay | `LagdToggleDelay` | offroad with learning off and advanced controls on |
 
-As on Sunnylink, everything after *enforce torque control* is hidden until it
-is on, and the values are hidden until *custom tuning* is on. Long-press any
-card for its description.
+**To switch to NNLC**, turn off **lateral jerk controller** and **enforce
+torque control**, then enable **NNLC**. The change applies on the next drive.
+An enabled jerk switch stays visible if you turn off enforcement first.
+To return to manual tuning, turn off NNLC and enable enforcement again.
+Your custom values stay saved. Enable **custom tuning** to view them.
 
-Tapping *lat accel factor* or *friction* opens a picker: tap **-** / **+** to
-step once, or hold to repeat. The left chip cycles the step between
-`0.001`, `0.01` and `0.1`. The right chip shows the car's own value from opendbc
-(EV6: LAF `3.200`, friction `0.005`); tap it to go back to it. Each change is
-saved right away. The card's subtitle says whether the value applies **live**
-(real-time tuning on) or on the **next drive**.
+**Blendful** uses the same switch as **Settings → models**. When the default
+model is running, the card shows **custom model only** and retains the preference
+for the next compatible model.
+
+**Learn delay** lets sunnypilot learn steering response time. For a fixed delay,
+enable **Show Advanced Controls** in Sunnylink's **Developer** settings and
+turn off **learn delay**. The **software delay** editor changes only the software
+component, from 0.05 to 0.50 seconds in 0.01-second steps. When car data is
+available, the footer shows the sum of the actuator and software delays.
+
+Tap **lat accel factor** or **friction** to open a picker. Tap **-** or **+**
+to step once, or hold to repeat. The left chip cycles the step between
+`0.001`, `0.01` and `0.1`. The right chip restores the car's value from opendbc
+(EV6 LAF `3.200`, friction `0.005`). Each change is saved immediately.
+The subtitle shows whether the change takes effect **live** or on the **next drive**.
 
 Before you turn on *custom tuning*, check both values. Until set, they are
 sunnypilot's defaults (LAF `2.5`, friction `0.1`), not the EV6's values.

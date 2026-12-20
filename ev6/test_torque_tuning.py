@@ -15,7 +15,8 @@ from unittest import mock
 
 CARD = Path(__file__).resolve().parent / "mici" / "torque_tuning.py"
 STATE = {"offroad": True, "time": 0.0}
-DEFAULTS = {"TorqueParamsOverrideLatAccelFactor": 2.5, "TorqueParamsOverrideFriction": 0.1, "TorqueControlTune": 0.0}
+DEFAULTS = {"TorqueParamsOverrideLatAccelFactor": 2.5, "TorqueParamsOverrideFriction": 0.1,
+            "TorqueControlTune": 0.0, "LagdToggleDelay": 0.2}
 
 
 class FakeParams:
@@ -248,6 +249,7 @@ class TorqueTuningCardTests(unittest.TestCase):
         STATE.update(offroad=True, time=0.0)
         gui_app.pushed.clear()
         ui_state.CP = ev6_cp()
+        ui_state.active_runner_tinygrad = False
         self.params = ui_state.params = FakeParams(self.card.PARAM_KEYS)
         self.addCleanup(lambda: self.assertEqual(self.params.queued, {}, "a write didn't block"))
 
@@ -269,17 +271,130 @@ class TorqueTuningCardTests(unittest.TestCase):
 
     def test_settings_reveal_like_sunnylink(self):
         panel = self.open_panel()
-        self.assertEqual(self.visible(panel), ["enforce torque control"])
+        front = ["NNLC", "blendful", "enforce torque control"]
+        self.assertEqual(self.visible(panel), front + ["learn delay"])
         panel._enforce.tap()
-        self.assertEqual(self.visible(panel), ["enforce torque control", "custom tuning", "self-tune",
-                                               "lateral jerk controller", "tune version"])
+        self.assertEqual(self.visible(panel), front + ["lateral jerk controller", "custom tuning", "self-tune",
+                                                       "tune version", "learn delay"])
         panel._toggles["CustomTorqueParams"].tap()
         panel._toggles["LiveTorqueParamsToggle"].tap()
-        self.assertEqual(self.visible(panel), ["enforce torque control", "custom tuning", "real-time tuning",
-                                               "lat accel factor", "friction", "self-tune", "relaxed self-tune",
-                                               "lateral jerk controller", "tune version"])
+        self.assertEqual(self.visible(panel), front + ["lateral jerk controller", "custom tuning", "real-time tuning",
+                                                       "lat accel factor", "friction", "self-tune", "relaxed self-tune",
+                                                       "tune version", "learn delay"])
         self.assertTrue(self.params.values["EnforceTorqueControl"])
         self.assertTrue(self.params.values["CustomTorqueParams"])
+
+    def test_nnlc_and_torque_are_mutually_exclusive_and_keep_the_tune(self):
+        saved = dict(CustomTorqueParams=True, TorqueParamsOverrideLatAccelFactor=2.731,
+                     TorqueParamsOverrideFriction=0.012, TorqueControlTune=0.0, Blendful=True)
+        panel = self.open_panel(**saved, EnforceTorqueControl=True, LateralJerkTorqueController=True)
+        jerk = panel._toggles[self.card.JERK]
+        self.assertFalse(panel._nnlc.enabled)
+        panel._enforce.tap()
+        self.assertTrue(jerk.is_visible and jerk.enabled)
+        self.assertIn("jerk", panel._nnlc.value)
+        jerk.tap()
+        self.assertFalse(jerk.is_visible)
+        panel._nnlc.tap()
+        self.assertTrue(self.params.get_bool(self.card.NNLC))
+        self.assertFalse(panel._enforce.enabled or jerk.enabled)
+        panel._nnlc.tap()
+        panel._enforce.tap()
+        self.assertFalse(panel._nnlc.enabled)
+        self.assertIn("enforce", panel._nnlc.value)
+        self.assertEqual({key: self.params.get(key) for key in saved}, saved)
+
+    def test_nnlc_needs_torque_steering(self):
+        for cp in (None, ev6_cp("angle"), ev6_cp("curvature")):
+            ui_state.CP = cp
+            panel = self.open_panel()
+            self.assertFalse(panel._nnlc.enabled or panel._enforce.enabled)
+            self.assertTrue(panel._nnlc.value)
+            self.assertEqual(self.params.values, {})
+
+    def test_remote_changes_cannot_create_a_conflict_during_a_tap(self):
+        panel = self.open_panel()
+        self.params.values[self.card.JERK] = True
+        panel._nnlc.tap()
+        self.assertEqual(self.params.values, {self.card.JERK: True})
+        self.assertFalse(panel._nnlc._checked)
+        self.params.values = {self.card.NNLC: True}
+        panel._enforce.tap()
+        self.assertEqual(self.params.values, {self.card.NNLC: True})
+        self.assertFalse(panel._enforce._checked)
+
+    def test_blendful_tracks_models_and_keeps_saved_preference_on_fallback(self):
+        panel = self.open_panel(Blendful=True)
+        self.assertFalse(panel._blendful.enabled or panel._blendful._checked)
+        self.assertEqual(panel._blendful.value, "custom model only")
+        ui_state.active_runner_tinygrad = True
+        STATE["time"] = 1
+        panel._update_state()
+        self.assertTrue(panel._blendful._checked)
+        panel._blendful.tap()
+        self.assertEqual(self.params.values, {"Blendful": False})
+        self.params.values["Blendful"] = True
+        panel.show_event()
+        self.assertTrue(panel._blendful._checked)
+        ui_state.active_runner_tinygrad = False
+        STATE["time"] = 2
+        panel._update_state()
+        self.assertFalse(panel._blendful.enabled or panel._blendful._checked)
+        self.assertEqual(self.params.values, {"Blendful": True})
+
+    def test_steering_delay_visibility_and_bounds(self):
+        panel = self.open_panel(LagdToggle=True, LagdToggleDelay=0.19)
+        panel._learn_delay.tap()
+        self.assertFalse(panel._delay.is_visible)
+        self.assertEqual(self.params.values, {"LagdToggle": False, "LagdToggleDelay": 0.19})
+        self.params.values["ShowAdvancedControls"] = True
+        panel.show_event()
+        panel._delay.tap()
+        picker = gui_app.pushed[-1]
+        picker._plus.tap()
+        self.assertEqual(panel._delay.value, "0.20 s")
+        for _ in range(60):
+            picker._plus.tap()
+        self.assertEqual(self.params.get(self.card.DELAY), 0.50)
+        for _ in range(60):
+            picker._minus.tap()
+        self.assertEqual(self.params.get(self.card.DELAY), 0.05)
+        panel._learn_delay.tap()
+        self.assertFalse(panel._delay.is_visible)
+        self.assertEqual(self.params.get(self.card.DELAY), 0.05)
+
+    def test_delay_picker_renders_without_writing_or_using_torque_chips(self):
+        panel = self.open_panel(ShowAdvancedControls=True, LagdToggle=False)
+        before = self.params.values.copy()
+        for cp in (None, ev6_cp()):
+            ui_state.CP = cp
+            if cp is not None:
+                cp.steerActuatorDelay = 0.12
+            panel._delay.tap()
+            with mock.patch.object(UIRenderer, "draw_text_ex", autospec=True) as draw:
+                gui_app.pushed[-1].render(UIRenderer.Rectangle(0, 0, 536, 240))
+                footer = "0.01 s steps" + ("   /   total 0.320 s" if cp else "")
+                self.assertCountEqual([call.args[1] for call in draw.call_args_list],
+                                      ["software delay (s)", "0.20", "-", "+", footer])
+            self.assertEqual(self.params.values, before)
+
+    def test_new_shortcuts_lock_onroad_and_delay_stops_mid_hold(self):
+        ui_state.active_runner_tinygrad = True
+        panel = self.open_panel(ShowAdvancedControls=True, LagdToggle=False, TorqueParamsOverrideEnabled=True)
+        panel._delay.tap()
+        picker = gui_app.pushed[-1]
+        picker._plus._handle_mouse_press(None)
+        picker._plus.is_pressed = True
+        STATE.update(offroad=False, time=1.0)
+        picker.render(UIRenderer.Rectangle(0, 0, 536, 240))
+        for item in (panel._nnlc, panel._blendful, panel._learn_delay, panel._delay, picker._plus):
+            self.assertFalse(item.enabled)
+        STATE["offroad"] = True
+        self.params.values["LagdToggle"] = True
+        picker._nudge(1)
+        self.params.values.update(LagdToggle=False, ShowAdvancedControls=False)
+        picker._nudge(1)
+        self.assertNotIn(self.card.DELAY, self.params.values)
 
     def test_pickers_render_saved_values_with_ui_binding(self):
         panel = self.open_panel(EnforceTorqueControl=True, CustomTorqueParams=True,
